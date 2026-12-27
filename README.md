@@ -2,8 +2,6 @@
 
 **VirusTotal** is an Elixir OTP application for the [`VirusTotal Public API v2.0`](https://www.virustotal.com/en/documentation/public-api/v2/).
 
-[![CI](https://github.com/dtykocki/virus_total/actions/workflows/ci.yml/badge.svg)](https://github.com/dtykocki/virus_total/actions/workflows/ci.yml) [![Hex pm](http://img.shields.io/hexpm/v/virus_total.svg?style=flat)](https://hex.pm/packages/virus_total)
-
 ## Things you can do with `VirusTotal`:
 1. Start several `gen_servers` representing different applications defined by different VirusTotal API keys.
 2. Send and scan files.
@@ -46,7 +44,9 @@ HTTP 200 returns `{:ok, decoded_json}` (string keys; JSON null is `:null`). HTTP
   1. Add virus_total to your list of dependencies in `mix.exs`:
 
         def deps do
-          [{:virus_total, "~> 0.0.2"}]
+          [
+            {:virus_total, "~> 0.1.0"}
+          ]
         end
 
   2. Ensure virus_total is started before your application:
