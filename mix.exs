@@ -6,6 +6,7 @@ defmodule VirusTotal.Mixfile do
       app: :virus_total,
       version: "0.0.2",
       elixir: "~> 1.17",
+      elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       start_permanent: Mix.env() == :prod,
       package: package(),
       description: description(),
@@ -34,9 +35,7 @@ defmodule VirusTotal.Mixfile do
   # Type "mix help deps" for more examples and options
   defp deps do
     [
-      {:httpoison, "~> 2.2"},
-      {:meck, "~> 0.9", only: :test},
-      {:exvcr, "~> 0.15.1", only: :test},
+      {:req, "~> 0.7.5"},
       {:ex_doc, "~> 0.31", only: :dev, runtime: false}
     ]
   end

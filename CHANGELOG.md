@@ -8,14 +8,16 @@ This release updates the runtime requirements while retaining the process-based 
 
 - Requires Elixir 1.17 or later within the 1.x series (`~> 1.17`).
 - Requires Erlang/OTP 27 or later.
-- Upgraded HTTPoison from 0.9 to 2.x. Applications that pin HTTPoison to 0.9 must update their dependency constraints before upgrading.
+- HTTPoison is no longer a transitive dependency. Applications that use it directly must declare their own dependency.
 
 ### Changed
+
+- Replaced HTTPoison with Req for v2 requests. Query parameters, form posts, multipart uploads, and response tuples are unchanged. Automatic retries are disabled, including on timeouts and rate limits.
 
 - Replaced the legacy supervisor with `DynamicSupervisor`. Workers still restart after abnormal exits, but not after a normal stop.
 - Replaced JSX for API response decoding with OTP’s native `:json` decoder, preserving string keys and `:null` values.
 - Updated application configuration to use `Config` and dependency startup to use Mix application inference.
-- Replaced Travis CI with GitHub Actions.
+- Replaced Travis CI with GitHub Actions and added `mix hex.audit` to CI.
 
 ### Added
 

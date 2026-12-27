@@ -22,5 +22,6 @@ jobs:
           elixir-version: ${{ matrix.elixir }}
           otp-version: '27.3.3'
       - run: mix deps.get --only test --check-locked
-
+      - name: Audit dependencies
+        run: mix hex.audit
       - run: mix test
