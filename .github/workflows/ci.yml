@@ -1,0 +1,26 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Elixir ${{ matrix.elixir }} / OTP 27
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        elixir: ['1.17.x', '1.18.x', '1.19.x']
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: '27.3.3'
+      - run: mix deps.get --only test --check-locked
+
+      - run: mix test

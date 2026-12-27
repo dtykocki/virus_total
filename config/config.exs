@@ -1,5 +1,5 @@
-use Mix.Config
+import Config
 
 config :virus_total, http_client: VirusTotal.Client
 
-import_config "#{Mix.env}.exs"
+if config_env() in [:dev, :test], do: import_config("#{config_env()}.exs")

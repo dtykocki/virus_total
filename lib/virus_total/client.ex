@@ -32,14 +32,14 @@ defmodule VirusTotal.Client do
   end
 
   defp request(:get, path, params) do
-    url
+    url()
     |> build_url(path)
     |> get(params)
     |> parse_results
   end
 
   defp request(:post, path, body) do
-    url
+    url()
     |> build_url(path)
     |> post(body)
     |> parse_results
@@ -58,9 +58,9 @@ defmodule VirusTotal.Client do
   defp handle_response(response) do
     case response do
       {:ok, %HTTPoison.Response{status_code: 200, body: body}} -> {:ok, body}
-      {:ok, %HTTPoison.Response{status_code: 403}}  -> {:error, :not_authenticated}
-      {:ok, %HTTPoison.Response{status_code: 204}}  -> {:error, :rate_limited}
-      {:error, %HTTPoison.Error{reason: reason}}    -> {:error, reason}
+      {:ok, %HTTPoison.Response{status_code: 403}} -> {:error, :not_authenticated}
+      {:ok, %HTTPoison.Response{status_code: 204}} -> {:error, :rate_limited}
+      {:error, %HTTPoison.Error{reason: reason}} -> {:error, reason}
     end
   end
 
@@ -68,7 +68,7 @@ defmodule VirusTotal.Client do
 
   defp build_url(url, path), do: url <> path
 
-  defp parse_results({:ok, results}), do: {:ok, :jsx.decode(results)}
+  defp parse_results({:ok, results}), do: {:ok, :json.decode(results)}
   defp parse_results({:error, :not_authenticated}), do: {:error, :not_authenticated}
   defp parse_results({:error, :rate_limited}), do: {:error, :rate_limited}
   defp parse_results({:error, :timeout}), do: {:error, :timeout}
