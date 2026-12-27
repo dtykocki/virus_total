@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.1.0] - 2026-12-27
 
 This release updates the runtime requirements while retaining the process-based client interface and existing VirusTotal v2 operations.
 
