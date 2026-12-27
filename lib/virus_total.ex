@@ -1,7 +1,7 @@
 defmodule VirusTotal do
   use GenServer
 
-  @client Application.get_env(:virus_total, :http_client, VirusTotal.Client)
+  @client Application.compile_env(:virus_total, :http_client, VirusTotal.Client)
 
   def start(name, key) do
     VirusTotal.Supervisor.start_child(name, key)
@@ -47,10 +47,12 @@ defmodule VirusTotal do
     GenServer.call(name, {:comment, resource, comment})
   end
 
+  @impl true
   def init(key) do
     {:ok, key}
   end
 
+  @impl true
   def handle_call({:ip_address_report, ip_address}, _from, key) do
     results = @client.ip_address_report(key, ip_address)
     {:reply, results, key}

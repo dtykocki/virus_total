@@ -1,5 +1,5 @@
 defmodule VirusTotal.ClientTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
 
   test "file_scan/2 with ok status" do
@@ -9,7 +9,8 @@ defmodule VirusTotal.ClientTest do
 
       {:ok, %{"scan_id" => scan_id}} = VirusTotal.Client.file_scan(key, file_path)
 
-      assert scan_id == "c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31-1455970042"
+      assert scan_id ==
+               "c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31-1455970042"
     end
   end
 
@@ -27,10 +28,11 @@ defmodule VirusTotal.ClientTest do
       file_path = fixture_path("file_scan.txt")
       key = "valid_key"
       {:ok, response} = VirusTotal.Client.file_scan(key, file_path)
-      
+
       {:ok, %{"resource" => resource}} = VirusTotal.Client.file_rescan(key, response["scan_id"])
 
-      assert resource == "c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31-1455970042"
+      assert resource ==
+               "c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31-1455970042"
     end
   end
 
@@ -40,9 +42,12 @@ defmodule VirusTotal.ClientTest do
       key = "valid_key"
       {:ok, response} = VirusTotal.Client.file_scan(key, file_path)
 
-      {:ok, %{"resource" => resource}} = VirusTotal.Client.file_report(key, response["scan_id"])
+      {:ok, report} = VirusTotal.Client.file_report(key, response["scan_id"])
 
-      assert resource == "c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31-1455970042"
+      assert report["scans"]["Bkav"]["result"] == :null
+
+      assert report["resource"] ==
+               "c98c24b677eff44860afea6f493bbaec5bb1c4cbb209c6fc2bbb47f66ff2ad31-1455970042"
     end
   end
 
@@ -91,9 +96,10 @@ defmodule VirusTotal.ClientTest do
       key = "valid_key"
       url = "www.google.com"
 
-      {:ok, %{"resource" => resource}} = VirusTotal.Client.url_report(key, url)
+      {:ok, report} = VirusTotal.Client.url_report(key, url)
 
-      assert resource == url
+      assert report["filescan_id"] == :null
+      assert report["resource"] == url
     end
   end
 
@@ -111,7 +117,7 @@ defmodule VirusTotal.ClientTest do
       key = "valid_key"
       domain = "google.com"
 
-      {:ok, response} = VirusTotal.Client.domain_report(key, domain) 
+      {:ok, response} = VirusTotal.Client.domain_report(key, domain)
 
       assert response != nil
     end
@@ -131,13 +137,41 @@ defmodule VirusTotal.ClientTest do
       key = "valid_key"
       resource = "99017f6eebbac24f351415dd410d522d"
 
-      {:ok, %{"verbose_msg" => message}} = VirusTotal.Client.comment(key, resource, "Hello, World?")
+      {:ok, %{"verbose_msg" => message}} =
+        VirusTotal.Client.comment(key, resource, "Hello, World?")
 
       assert message == "Your comment was successfully posted"
     end
   end
 
   test "comment with not_authenticated status" do
+    use_cassette :stub,
+      method: :post,
+      url: "https://www.virustotal.com/vtapi/v2/comments/put",
+      status_code: 403 do
+      assert {:error, :not_authenticated} =
+               VirusTotal.Client.comment("invalid_key", "resource", "hello")
+    end
+  end
+
+  test "HTTP 204 returns the API rate limit error without decoding a body" do
+    use_cassette :stub, method: :post, status_code: 204, body: "" do
+      assert {:error, :rate_limited} = VirusTotal.Client.url_scan("key", "example.org")
+    end
+  end
+
+  test "unhandled HTTP statuses currently raise" do
+    use_cassette :stub, method: :post, status_code: 500 do
+      assert_raise CaseClauseError, fn -> VirusTotal.Client.file_report("key", "resource") end
+    end
+  end
+
+  test "transport timeout returns an error tuple" do
+    :meck.new(:hackney, [:passthrough, :no_link])
+    on_exit(fn -> :meck.unload(:hackney) end)
+    :meck.expect(:hackney, :request, 5, {:error, :timeout})
+
+    assert {:error, :timeout} = VirusTotal.Client.domain_report("key", "example.org")
   end
 
   defp fixture_path do
@@ -145,6 +179,6 @@ defmodule VirusTotal.ClientTest do
   end
 
   defp fixture_path(file_path) do
-    Path.join fixture_path, file_path
+    Path.join(fixture_path(), file_path)
   end
 end

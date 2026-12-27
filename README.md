@@ -2,7 +2,7 @@
 
 **VirusTotal** is an Elixir OTP application for the [`VirusTotal Public API v2.0`](https://www.virustotal.com/en/documentation/public-api/v2/).
 
-[![Build Status](https://travis-ci.org/dtykocki/virus_total.svg?branch=master)](https://travis-ci.org/dtykocki/virus_total) [![Hex pm](http://img.shields.io/hexpm/v/virus_total.svg?style=flat)](https://hex.pm/packages/virus_total)
+[![CI](https://github.com/dtykocki/virus_total/actions/workflows/ci.yml/badge.svg)](https://github.com/dtykocki/virus_total/actions/workflows/ci.yml) [![Hex pm](http://img.shields.io/hexpm/v/virus_total.svg?style=flat)](https://hex.pm/packages/virus_total)
 
 ## Things you can do with `VirusTotal`:
 1. Start several `gen_servers` representing different applications defined by different VirusTotal API keys.
@@ -13,6 +13,33 @@
 6. Retrieve IP address reports.
 7. Retrieve domain reports.
 8. Comment on existing resources.
+
+## Runtime and tests
+
+Mix accepts Elixir 1.17 and later 1.x releases (`~> 1.17`). CI tests the latest patch of Elixir 1.17.x, 1.18.x, and 1.19.x against OTP 27.3.3; newer Elixir 1.x releases are allowed but not yet tested. OTP 26 and earlier are not supported: the client uses the `:json` module introduced in OTP 27.
+
+Run `mix deps.get` and then `mix test`. Tests replay recorded v2 responses or use local doubles; no VirusTotal API key is needed. They characterize this client, not availability of the live v2 service.
+
+## Public API baseline
+
+`VirusTotal.start(name, key)` starts a named worker under the application supervisor. It returns `{:ok, pid}` or `{:error, {:already_started, pid}}` for an occupied name. `VirusTotal.start_link(name, key)` instead links the worker directly to the caller. `VirusTotal.stop(name)` returns `:stopped`; supervised workers restart on abnormal exits, not on normal stops.
+
+The following synchronous operations are available on both `VirusTotal` (first argument: worker name) and `VirusTotal.Client` (first argument: API key). The worker passes its stored key to the client and returns the client's result unchanged.
+
+| Operation | Remaining arguments | v2 request |
+| --- | --- | --- |
+| `file_scan/2` | file path | POST `/file/scan`, multipart file |
+| `file_rescan/2` | resource | POST `/file/rescan` |
+| `file_report/2` | resource | POST `/file/report` |
+| `url_scan/2` | URL | POST `/url/scan` |
+| `url_report/2` | resource (URL or scan ID) | POST `/url/report` |
+| `ip_address_report/2` | IP address | GET `/ip-address/report` |
+| `domain_report/2` | domain | GET `/domain/report` |
+| `comment/3` | resource, comment text | POST `/comments/put` |
+
+HTTP 200 returns `{:ok, decoded_json}` (string keys; JSON null is `:null`). HTTP 403, HTTP 204, and transport timeouts return `{:error, :not_authenticated}`, `{:error, :rate_limited}`, and `{:error, :timeout}`, respectively. Other HTTP statuses, unhandled transport errors, and malformed JSON raise rather than returning a general error tuple. Through a worker, an unhandled exception terminates the call and the worker.
+
+`VirusTotal.Supervisor.start_link/0` and `start_child/2` implement supervised startup. `VirusTotal.Application.start/2` and `stop/1`, supervisor `init/1`, and worker `init/1` and `handle_call/3` are OTP callbacks rather than client entry points. `VirusTotal.FakeClient` implements the same eight operations for wrapper tests; it does not perform requests.
 
 ## Installation
 
