@@ -1,9 +1,11 @@
 defmodule VirusTotal.ClientTest do
   use ExUnit.Case, async: true
 
-  import VirusTotal.TestAdapter, only: [recorded_response: 1, respond_with: 1, respond_with: 2]
+  import Req.Test, only: [verify_on_exit!: 1]
 
   alias VirusTotal.Client
+
+  setup :verify_on_exit!
 
   @key "key +&="
   @resource "resource +&="
@@ -11,116 +13,143 @@ defmodule VirusTotal.ClientTest do
   @comment "Hello + goodbye & Grüße!"
   @fixture_path Path.join([__DIR__, "fixtures", "file_scan.txt"])
 
-  defp request(method, path) do
-    assert_received {:request, request}
-    assert request.options[:receive_timeout] == 5_000
-    assert request.method == method
-    assert request.url.scheme == "https"
-    assert request.url.host == "www.virustotal.com"
-    assert request.url.port == 443
-    assert request.url.path == "/vtapi/v2" <> path
-    request
+  defp client do
+    VirusTotal.new(api_key: @key, connect_timeout: 125, receive_timeout: 750)
   end
 
-  for {function, path, args, fields, recording} <- [
-        {:file_rescan, "/file/rescan", [@resource], %{"resource" => @resource}, "file_rescan_ok"},
-        {:file_report, "/file/report", [@resource], %{"resource" => @resource}, "file_report_ok"},
-        {:url_scan, "/url/scan", [@url], %{"url" => @url}, "url_scan_ok"},
-        {:url_report, "/url/report", [@url], %{"resource" => @url}, "url_report_ok"},
-        {:comment, "/comments/put", [@resource, @comment],
-         %{"resource" => @resource, "comment" => @comment}, "comment_with_ok_status"}
-      ] do
-    test "#{function} sends form fields and decodes the recorded response" do
-      expected = recorded_response(unquote(recording))
-      assert {:ok, ^expected} = apply(Client, unquote(function), [@key | unquote(args)])
-      req = request(:post, unquote(path))
-      assert req.url.query == nil
-      assert [type] = Req.Request.get_header(req, "content-type")
-      assert String.starts_with?(type, "application/x-www-form-urlencoded")
+  defp assert_request(conn, method, path, timeouts \\ {5_000, 5_000}) do
+    assert conn.method == method
+    assert conn.scheme == :https
+    assert conn.host == "www.virustotal.com"
+    assert conn.port == 443
+    assert conn.request_path == "/vtapi/v2" <> path
+    assert conn.private.req_private[:timeouts] == timeouts
+  end
 
-      assert URI.decode_query(IO.iodata_to_binary(req.body)) ==
-               Map.put(unquote(Macro.escape(fields)), "apikey", @key)
+  for {function, path, args, fields} <- [
+        {:file_rescan, "/file/rescan", [@resource], %{"resource" => @resource}},
+        {:file_report, "/file/report", [@resource], %{"resource" => @resource}},
+        {:url_scan, "/url/scan", [@url], %{"url" => @url}},
+        {:url_report, "/url/report", [@url], %{"resource" => @url}},
+        {:comment, "/comments/put", [@resource, @comment],
+         %{"resource" => @resource, "comment" => @comment}}
+      ] do
+    test "#{function} sends form fields and decodes the response" do
+      Req.Test.expect(VirusTotal, fn conn ->
+        assert_request(conn, "POST", unquote(path), {125, 750})
+        assert conn.query_params == %{}
+        assert [type] = Plug.Conn.get_req_header(conn, "content-type")
+        assert String.starts_with?(type, "application/x-www-form-urlencoded")
+        assert conn.body_params == Map.put(unquote(Macro.escape(fields)), "apikey", @key)
+        Req.Test.json(conn, %{"response_code" => 1})
+      end)
+
+      assert {:ok, %{"response_code" => 1}} ==
+               apply(VirusTotal, unquote(function), [client() | unquote(args)])
     end
   end
 
-  for {function, path, field, value, recording} <- [
-        {:ip_address_report, "/ip-address/report", "ip", "2001:db8::1", "ip_address_report_ok"},
-        {:domain_report, "/domain/report", "domain", "example.org", "domain_report_ok"}
+  for {function, path, field, value} <- [
+        {:ip_address_report, "/ip-address/report", "ip", "2001:db8::1"},
+        {:domain_report, "/domain/report", "domain", "example.org"}
       ] do
-    test "#{function} sends query parameters and decodes the recorded response" do
-      expected = recorded_response(unquote(recording))
-      assert {:ok, ^expected} = apply(Client, unquote(function), [@key, unquote(value)])
-      req = request(:get, unquote(path))
-      assert req.body in [nil, ""]
+    test "#{function} sends query parameters and decodes the response" do
+      Req.Test.expect(VirusTotal, fn conn ->
+        assert_request(conn, "GET", unquote(path), {125, 750})
+        assert Req.Test.raw_body(conn) == ""
+        assert conn.query_params == %{"apikey" => @key, unquote(field) => unquote(value)}
+        Req.Test.json(conn, %{"resolutions" => []})
+      end)
 
-      assert URI.decode_query(req.url.query) == %{
-               "apikey" => @key,
-               unquote(field) => unquote(value)
-             }
+      assert {:ok, %{"resolutions" => []}} ==
+               apply(VirusTotal, unquote(function), [client(), unquote(value)])
     end
   end
 
   test "file_scan sends the API key and file bytes in named multipart parts" do
-    expected = recorded_response("file_scan_ok")
-    assert {:ok, ^expected} = Client.file_scan(@key, @fixture_path)
-    req = request(:post, "/file/scan")
-    assert req.url.query == nil
+    Req.Test.expect(VirusTotal, fn conn ->
+      assert_request(conn, "POST", "/file/scan", {125, 750})
+      assert conn.query_params == %{}
 
-    assert ["multipart/form-data; boundary=" <> boundary] =
-             Req.Request.get_header(req, "content-type")
+      assert %Plug.Upload{filename: "file_scan.txt", path: path} =
+               upload = conn.body_params["file"]
 
-    boundary = String.trim(boundary, "\"")
+      assert conn.body_params == %{"apikey" => @key, "file" => upload}
+      assert File.read!(path) == File.read!(@fixture_path)
+      Req.Test.json(conn, %{"scan_id" => "scan-1"})
+    end)
 
-    body =
-      if is_binary(req.body), do: req.body, else: Enum.to_list(req.body) |> IO.iodata_to_binary()
-
-    assert ["", part1, part2, ending] = :binary.split(body, "--" <> boundary, [:global])
-    assert ending in ["--", "--\r\n"]
-
-    parts =
-      for part <- [part1, part2] do
-        [headers, data] = :binary.split(part, "\r\n\r\n")
-        [_, disposition] = Regex.run(~r/^content-disposition: (.+?)\r?$/im, headers)
-        {disposition, data}
-      end
-
-    assert {~s(form-data; name="apikey"), @key <> "\r\n"} in parts
-
-    assert {~s(form-data; name="file"; filename="file_scan.txt"),
-            File.read!(@fixture_path) <> "\r\n"} in parts
+    assert {:ok, %{"scan_id" => "scan-1"}} == VirusTotal.file_scan(client(), @fixture_path)
   end
 
-  test "JSON null is preserved in objects and arrays" do
-    respond_with(200, ~s({"items":[null,{"result":null}]}))
+  test "interleaved requests keep each client's key and timeouts" do
+    original = VirusTotal.new(api_key: "original")
+    other = VirusTotal.merge(original, api_key: "other", connect_timeout: 10, receive_timeout: 20)
 
-    assert {:ok, %{"items" => [:null, %{"result" => :null}]}} =
+    for {client, key, timeouts} <- [
+          {original, "original", {5_000, 5_000}},
+          {other, "other", {10, 20}},
+          {original, "original", {5_000, 5_000}}
+        ] do
+      Req.Test.expect(VirusTotal, fn conn ->
+        assert_request(conn, "GET", "/domain/report", timeouts)
+        assert conn.query_params["apikey"] == key
+        Req.Test.json(conn, %{})
+      end)
+
+      assert {:ok, %{}} == VirusTotal.domain_report(client, "example.org")
+    end
+  end
+
+  test "JSON null is preserved in objects and arrays with a direct Client key" do
+    Req.Test.expect(VirusTotal, fn conn ->
+      assert_request(conn, "POST", "/file/report")
+      assert conn.body_params == %{"apikey" => @key, "resource" => @resource}
+      Req.Test.json(conn, %{"items" => [nil, %{"result" => nil}]})
+    end)
+
+    assert {:ok, %{"items" => [:null, %{"result" => :null}]}} ==
              Client.file_report(@key, @resource)
   end
 
   for {status, reason} <- [{204, :rate_limited}, {403, :not_authenticated}] do
     test "#{status} returns #{reason} without decoding an empty body" do
-      respond_with(unquote(status), "")
+      Req.Test.expect(VirusTotal, fn conn ->
+        assert_request(conn, "POST", "/url/scan")
+        Plug.Conn.send_resp(conn, unquote(status), "")
+      end)
+
       assert {:error, unquote(reason)} = Client.url_scan(@key, @url)
     end
   end
 
   test "a 302 raises without following the Location header" do
-    respond_with(Req.Response.new(status: 302, headers: [{"location", "/redirected"}], body: ""))
+    Req.Test.expect(VirusTotal, fn conn ->
+      assert_request(conn, "GET", "/domain/report")
+
+      conn
+      |> Plug.Conn.put_resp_header("location", "/redirected")
+      |> Plug.Conn.send_resp(302, "")
+    end)
 
     assert_raise CaseClauseError, fn -> Client.domain_report(@key, "example.org") end
-    request(:get, "/domain/report")
-    refute_received {:request, _}
   end
 
   test "an unhandled status raises without retrying a GET" do
-    respond_with(500, "")
+    Req.Test.expect(VirusTotal, fn conn ->
+      assert_request(conn, "GET", "/domain/report")
+      Plug.Conn.send_resp(conn, 500, "")
+    end)
+
     assert_raise CaseClauseError, fn -> Client.domain_report(@key, "example.org") end
-    request(:get, "/domain/report")
   end
 
   test "a transport timeout returns an error without retrying a GET" do
-    respond_with(%Req.TransportError{reason: :timeout})
+    Req.Test.expect(VirusTotal, fn conn ->
+      assert_request(conn, "GET", "/domain/report")
+      Req.Test.transport_error(conn, :timeout)
+    end)
+
     assert {:error, :timeout} = Client.domain_report(@key, "example.org")
-    request(:get, "/domain/report")
   end
 end

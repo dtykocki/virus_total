@@ -1,5 +1,4 @@
 import Config
 
 config :virus_total,
-  http_client: VirusTotal.FakeClient,
-  req_options: [adapter: VirusTotal.TestAdapter]
+  req_options: [plug: {Req.Test, VirusTotal}, plugins: [VirusTotal.TestRequestTimeouts]]

@@ -1,61 +1,38 @@
 defmodule VirusTotal.Client do
-  @req_options Application.compile_env(:virus_total, :req_options, [])
-  @base_url "https://www.virustotal.com/vtapi/v2"
+  @moduledoc "Raw-key convenience functions for the VirusTotal v2 endpoints."
 
-  def file_scan(key, file) do
-    request(:post, "/file/scan", form_multipart: [apikey: key, file: File.stream!(file, 65_536)])
-  end
+  @doc "Uploads a file using a raw API key. See `VirusTotal.file_scan/2`."
+  @spec file_scan(binary(), Path.t()) :: VirusTotal.result()
+  def file_scan(key, file), do: VirusTotal.file_scan(client(key), file)
 
-  def file_rescan(key, resource) do
-    request(:post, "/file/rescan", form: [apikey: key, resource: resource])
-  end
+  @doc "Requests a file rescan using a raw API key. See `VirusTotal.file_rescan/2`."
+  @spec file_rescan(binary(), String.t()) :: VirusTotal.result()
+  def file_rescan(key, resource), do: VirusTotal.file_rescan(client(key), resource)
 
-  def file_report(key, resource) do
-    request(:post, "/file/report", form: [apikey: key, resource: resource])
-  end
+  @doc "Looks up a file report using a raw API key. See `VirusTotal.file_report/2`."
+  @spec file_report(binary(), String.t()) :: VirusTotal.result()
+  def file_report(key, resource), do: VirusTotal.file_report(client(key), resource)
 
-  def url_scan(key, url_to_scan) do
-    request(:post, "/url/scan", form: [apikey: key, url: url_to_scan])
-  end
+  @doc "Submits a URL for scanning using a raw API key. See `VirusTotal.url_scan/2`."
+  @spec url_scan(binary(), String.t()) :: VirusTotal.result()
+  def url_scan(key, url), do: VirusTotal.url_scan(client(key), url)
 
-  def url_report(key, url_to_report) do
-    request(:post, "/url/report", form: [apikey: key, resource: url_to_report])
-  end
+  @doc "Looks up a URL report using a raw API key. See `VirusTotal.url_report/2`."
+  @spec url_report(binary(), String.t()) :: VirusTotal.result()
+  def url_report(key, resource), do: VirusTotal.url_report(client(key), resource)
 
-  def ip_address_report(key, ip_address) do
-    request(:get, "/ip-address/report", params: [apikey: key, ip: ip_address])
-  end
+  @doc "Looks up an IP address report using a raw API key. See `VirusTotal.ip_address_report/2`."
+  @spec ip_address_report(binary(), String.t()) :: VirusTotal.result()
+  def ip_address_report(key, ip_address),
+    do: VirusTotal.ip_address_report(client(key), ip_address)
 
-  def domain_report(key, domain) do
-    request(:get, "/domain/report", params: [apikey: key, domain: domain])
-  end
+  @doc "Looks up a domain report using a raw API key. See `VirusTotal.domain_report/2`."
+  @spec domain_report(binary(), String.t()) :: VirusTotal.result()
+  def domain_report(key, domain), do: VirusTotal.domain_report(client(key), domain)
 
-  def comment(key, resource, comment) do
-    request(:post, "/comments/put", form: [apikey: key, resource: resource, comment: comment])
-  end
+  @doc "Posts a resource comment using a raw API key. See `VirusTotal.comment/3`."
+  @spec comment(binary(), String.t(), String.t()) :: VirusTotal.result()
+  def comment(key, resource, comment), do: VirusTotal.comment(client(key), resource, comment)
 
-  defp request(method, path, fields) do
-    options =
-      Keyword.merge(
-        @req_options,
-        [
-          method: method,
-          url: @base_url <> path,
-          receive_timeout: 5_000,
-          redirect: false,
-          retry: false,
-          decode_body: false
-        ] ++
-          fields
-      )
-
-    case Req.request(options) do
-      {:ok, %Req.Response{status: 200, body: body}} -> {:ok, :json.decode(body)}
-      {:ok, %Req.Response{status: 403}} -> {:error, :not_authenticated}
-      {:ok, %Req.Response{status: 204}} -> {:error, :rate_limited}
-      {:error, %Req.TransportError{reason: reason}} -> transport_error(reason)
-    end
-  end
-
-  defp transport_error(:timeout), do: {:error, :timeout}
+  defp client(key), do: VirusTotal.new(api_key: key)
 end
