@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- **Breaking:** `VirusTotal` operations take a `%VirusTotal{}` value instead of a worker name and run synchronously in the caller. Replace `start/2` or `start_link/2` with `VirusTotal.new/1` and remove worker supervision and `stop/1` calls.
+- `VirusTotal.new/1` requires a nonempty binary `:api_key`. The optional `:connect_timeout` and `:receive_timeout` each default to `5000` milliseconds and accept nonnegative integers. Use `VirusTotal.merge/2` to override options without changing the original client.
+- `VirusTotal.Client` convenience functions still accept a raw API key as their first argument.
+
 ## [0.1.0] - 2026-12-27
 
 This release updates the runtime requirements while retaining the process-based client interface and existing VirusTotal v2 operations.

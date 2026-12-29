@@ -1,106 +1,59 @@
 defmodule VirusTotalTest do
   use ExUnit.Case, async: true
 
-  setup %{test: name} do
-    {:ok, pid} = VirusTotal.start(name, "12345")
+  test "new requires a nonempty binary API key and defaults both timeouts to 5000 ms" do
+    assert %VirusTotal{api_key: "sample-key", connect_timeout: 5_000, receive_timeout: 5_000} =
+             VirusTotal.new(api_key: "sample-key")
 
-    on_exit(fn ->
-      if pid = Process.whereis(name) do
-        DynamicSupervisor.terminate_child(:virus_total_supervisor, pid)
-      end
-    end)
-
-    %{name: name, pid: pid}
+    assert_raise ArgumentError, fn -> VirusTotal.new([]) end
   end
 
-  test "a duplicate start leaves the original worker running", %{name: name, pid: pid} do
-    assert {:error, {:already_started, ^pid}} = VirusTotal.start(name, "other key")
-    assert :sys.get_state(pid) == "12345"
+  test "new and merge reject invalid keys" do
+    client = VirusTotal.new(api_key: "valid")
+
+    for key <- [nil, "", :key, ~c"key", 42] do
+      assert_raise ArgumentError, fn -> VirusTotal.new(api_key: key) end
+      assert_raise ArgumentError, fn -> VirusTotal.merge(client, api_key: key) end
+    end
   end
 
-  test "a normal stop releases the name without restarting the worker", %{name: name, pid: pid} do
-    ref = Process.monitor(pid)
-    assert VirusTotal.stop(name) == :stopped
-    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
-    await(fn -> not supervised?(pid) end)
-    assert Process.whereis(name) == nil
-    assert {:ok, _new_pid} = VirusTotal.start(name, "new key")
+  test "new and merge reject unknown options" do
+    client = VirusTotal.new(api_key: "valid")
+    assert_raise ArgumentError, fn -> VirusTotal.new(api_key: "valid", retries: 3) end
+    assert_raise ArgumentError, fn -> VirusTotal.merge(client, retries: 3) end
   end
 
-  test "an abnormal exit restarts the worker with its original name and key", %{
-    name: name,
-    pid: pid
-  } do
-    Process.exit(pid, :kill)
+  test "new and merge require a keyword list" do
+    client = VirusTotal.new(api_key: "valid")
 
-    replacement =
-      await(fn ->
-        current = Process.whereis(name)
-        current != pid && current
-      end)
-
-    assert supervised?(replacement)
-    assert :sys.get_state(replacement) == "12345"
+    for options <- [%{api_key: "valid"}, [:api_key], [{"api_key", "valid"}]] do
+      assert_raise ArgumentError, fn -> VirusTotal.new(options) end
+      assert_raise ArgumentError, fn -> VirusTotal.merge(client, options) end
+    end
   end
 
-  defp supervised?(pid) do
-    Enum.any?(DynamicSupervisor.which_children(:virus_total_supervisor), fn {_, child, _, _} ->
-      child == pid
-    end)
+  test "each timeout must be a nonnegative integer" do
+    client = VirusTotal.new(api_key: "valid")
+
+    for option <- [:connect_timeout, :receive_timeout],
+        value <- [-1, 0.5, "100", nil, :infinity] do
+      opts = [{option, value}]
+      assert_raise ArgumentError, fn -> VirusTotal.new([{:api_key, "valid"} | opts]) end
+      assert_raise ArgumentError, fn -> VirusTotal.merge(client, opts) end
+    end
   end
 
-  defp await(check, retries \\ 100)
-  defp await(check, 0), do: assert(check.())
+  test "merge overrides only supplied options and leaves the original client unchanged" do
+    original = VirusTotal.new(api_key: "first", connect_timeout: 0, receive_timeout: 250)
+    merged = VirusTotal.merge(original, api_key: "second", receive_timeout: 0)
 
-  defp await(check, retries) do
-    check.() ||
-      (
-        Process.sleep(10)
-        await(check, retries - 1)
-      )
+    assert %VirusTotal{api_key: "second", connect_timeout: 0, receive_timeout: 0} = merged
+    assert %VirusTotal{api_key: "first", connect_timeout: 0, receive_timeout: 250} = original
+    assert VirusTotal.merge(merged, connect_timeout: 75) == %{merged | connect_timeout: 75}
   end
 
-  test "ip_address_report/2", %{name: name} do
-    results = VirusTotal.ip_address_report(name, "8.8.8.8")
-    assert {:ok, %{}} == results
-  end
-
-  test "url_scan/2", %{name: name} do
-    results = VirusTotal.url_scan(name, "http://www.google.com")
-    assert {:ok, %{}} == results
-  end
-
-  test "url_report/2", %{name: name} do
-    results = VirusTotal.url_report(name, "scan_id")
-    assert {:ok, %{}} == results
-  end
-
-  test "domain_report/2", %{name: name} do
-    results = VirusTotal.domain_report(name, "027.ru")
-    assert {:ok, %{}} == results
-  end
-
-  test "file_scan/2", %{name: name} do
-    results = VirusTotal.file_scan(name, "path/to/a/file")
-    assert {:ok, %{}} == results
-  end
-
-  test "file_rescan/2", %{name: name} do
-    resource = "99017f6eebbac24f351415dd410d522d"
-    results = VirusTotal.file_rescan(name, resource)
-    assert {:ok, %{}} == results
-  end
-
-  test "file_report/2", %{name: name} do
-    resource = "99017f6eebbac24f351415dd410d522d"
-    results = VirusTotal.file_report(name, resource)
-    assert {:ok, %{}} == results
-  end
-
-  test "comment/3", %{name: name} do
-    resource = "99017f6eebbac24f351415dd410d522d"
-    comment = "How to disinfect you from this file... #disinfect #zbot"
-    results = VirusTotal.comment(name, resource, comment)
-    assert {:ok, %{}} == results
+  test "inspect does not reveal the API key" do
+    client = VirusTotal.new(api_key: "private-test-credential")
+    refute inspect(client) =~ "private-test-credential"
   end
 end

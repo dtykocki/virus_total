@@ -8,6 +8,7 @@ defmodule VirusTotal.Mixfile do
       elixir: "~> 1.17",
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       start_permanent: Mix.env() == :prod,
+      dialyzer: [plt_core_path: "_build"],
       package: package(),
       description: description(),
       deps: deps()
@@ -18,10 +19,7 @@ defmodule VirusTotal.Mixfile do
   #
   # Type "mix help compile.app" for more information
   def application do
-    [
-      extra_applications: [:logger],
-      mod: {VirusTotal.Application, []}
-    ]
+    [extra_applications: [:logger]]
   end
 
   # Dependencies can be Hex packages:
@@ -36,13 +34,15 @@ defmodule VirusTotal.Mixfile do
   defp deps do
     [
       {:req, "~> 0.7.5"},
-      {:ex_doc, "~> 0.31", only: :dev, runtime: false}
+      {:plug, "~> 1.21.0", only: :test},
+      {:dialyxir, "~> 1.4", only: :dev, runtime: false},
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false, warn_if_outdated: true}
     ]
   end
 
   defp description do
     """
-    Elixir OTP application for the VirusTotal Public API v2.0
+    Elixir client for the VirusTotal Public API v2.0
     """
   end
 
