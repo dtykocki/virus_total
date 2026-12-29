@@ -1,10 +1,22 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-29
 
-- **Breaking:** `VirusTotal` operations take a `%VirusTotal{}` value instead of a worker name and run synchronously in the caller. Replace `start/2` or `start_link/2` with `VirusTotal.new/1` and remove worker supervision and `stop/1` calls.
-- `VirusTotal.new/1` requires a nonempty binary `:api_key`. The optional `:connect_timeout` and `:receive_timeout` each default to `5000` milliseconds and accept nonnegative integers. Use `VirusTotal.merge/2` to override options without changing the original client.
-- `VirusTotal.Client` convenience functions still accept a raw API key as their first argument.
+### Breaking changes
+
+- `VirusTotal` operations now take an immutable client instead of a registered worker name and run synchronously in the caller. Replace `VirusTotal.start/2` or `VirusTotal.start_link/2` with `VirusTotal.new(api_key: key)`, pass the returned client to each operation, and remove `VirusTotal.stop/1` calls and client worker child specs.
+
+### Added
+
+- `VirusTotal.new/1` builds an opaque client from a nonempty binary `:api_key`. The optional `:connect_timeout` and `:receive_timeout` accept nonnegative integers in milliseconds and each default to `5_000`. `VirusTotal.merge/2` returns a client with only the supplied options changed. The API key is omitted from `inspect/1` output.
+
+### Compatibility
+
+- All eight VirusTotal v2 operations retain their request encodings and response tuples. The `VirusTotal.Client` convenience functions still accept a raw API key and require no migration.
+
+### Security
+
+- Updated the locked Mint dependency from `1.12.1` to `1.12.2` to address [EEF-CVE-2026-155482](https://osv.dev/vulnerability/EEF-CVE-2026-155482).
 
 ## [0.1.0] - 2026-12-27
 
